@@ -1129,59 +1129,72 @@ html, body {
   .sai-chat-list { max-height: 68px; flex-direction: row; overflow-x: auto; }
 }
 
-/* === SHAZEN AI BYOK API PANEL === */
-.sai-tab-switch {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
+/* === SHAZEN AI 4.0 REPAIR ADDITIONS === */
+.sai-textarea {
+  resize: none;
+  min-height: 36px;
+  max-height: 108px;
+  line-height: 1.4;
+  font-family: inherit;
+  overflow-y: auto;
 }
-.sai-api-panel {
-  padding: 16px;
+.sai-code-block {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(2, 6, 23, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  color: #7dd3fc;
+  white-space: pre;
+}
+.sai-inline-code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(2, 6, 23, 0.75);
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: #67e8f9;
+}
+.sai-error-code {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(248, 113, 113, 0.18);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.sai-empty-state {
+  margin: auto;
+  text-align: center;
+  max-width: 280px;
+  padding: 20px;
+  color: #94a3b8;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 8px;
-  overflow-y: auto;
-  height: 100%;
 }
-.sai-api-panel h3 {
-  font-size: 15px;
-  color: #38bdf8;
+.sai-empty-state strong {
+  color: #e2e8f0;
+  font-size: 14px;
+}
+.sai-empty-state p {
+  font-size: 11.5px;
+  line-height: 1.45;
   margin: 0;
 }
-.sai-api-note {
-  font-size: 11.5px;
-  color: #94a3b8;
-  line-height: 1.45;
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(56, 189, 248, 0.2);
-  border-radius: 8px;
-  padding: 8px 10px;
-}
-.sai-api-label {
-  font-size: 11px;
-  color: #cbd5e1;
-  font-weight: 600;
-}
-.sai-test-box {
-  margin-top: 8px;
-  padding: 9px 11px;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.9);
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  font-size: 11.5px;
-  color: #e2e8f0;
-  white-space: pre-wrap;
-}
-.sai-api-status {
-  margin-top: auto;
-  font-size: 11px;
-  color: #94a3b8;
-  border-top: 1px solid rgba(148, 163, 184, 0.16);
-  padding-top: 8px;
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px;
+.sai-orb.lg {
+  width: 42px;
+  height: 42px;
+  font-size: 20px;
 }
 
 </style>
@@ -4866,36 +4879,45 @@ class WindowManager {
 }
 
 // === src/ai/shazenAIContext.js ===
+function sanitizeUntrustedText(str, maxLen = 160) {
+  return String(str || '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
 /**
  * Builds a compact, strictly read-only, spoiler-safe context snapshot for SHAZEN AI.
  * Never includes undiscovered hidden files, undiscovered NETMAP nodes, unread secret mails,
- * future missions, or private player chats outside SHAZEN AI.
+ * future missions, puzzle answers, or private player chats outside SHAZEN AI.
  */
 function buildSafeGameContext(userQuery = '') {
   const s = store.get();
   const q = String(userQuery || '').toLowerCase();
   const activeMission = getActiveMissionInfo();
 
-  // Base minimal context (token efficient)
   const ctx = {
-    day: s.time?.day || 1,
+    day: Number(s.time?.day || 1),
     time: `${String(s.time?.hour ?? 23).padStart(2, '0')}:${String(s.time?.minute ?? 0).padStart(2, '0')}`,
-    balance: s.balance,
+    balance: Number(s.balance || 0),
     pcPoweredOn: Boolean(s.pcPoweredOn),
     networkEnabled: s.settings?.networkEnabled !== false,
     internetCutByBill: Boolean(s.bills?.internetCut),
     electricWarn: Boolean(s.bills?.electricWarn),
-    openApps: [...(s.openApps || [])],
+    openApps: (s.openApps || []).slice(0, 12).map(a => sanitizeUntrustedText(a, 40)),
     activeMission: {
-      id: activeMission.id,
-      title: activeMission.title,
-      nextStep: activeMission.step,
-      checklist: (activeMission.steps || []).map(st => ({ label: st.label, done: Boolean(st.done) }))
+      id: sanitizeUntrustedText(activeMission.id, 32),
+      title: sanitizeUntrustedText(activeMission.title, 90),
+      nextStep: sanitizeUntrustedText(activeMission.step, 160),
+      checklist: (activeMission.steps || []).slice(0, 10).map(st => ({
+        label: sanitizeUntrustedText(st.label, 120),
+        done: Boolean(st.done)
+      }))
     },
-    completedMissionIds: [...(s.missions?.completed || [])]
+    completedMissionIds: (s.missions?.completed || []).slice(0, 15).map(id => sanitizeUntrustedText(id, 32))
   };
 
-  // Selective context additions based on user question to save tokens
   const wantsFiles = /dosya|belge|file|log|diag|ek|rapor|şifre|decode/.test(q);
   const wantsNet = /netmap|ağ|düğüm|node|ip|röle|wifi|wi-fi|internet|bağlan|darknet/.test(q);
   const wantsHw = /donanım|pc|bilgisayar|ram|cpu|gpu|ssd|anakart|yükselt|performans|yavaş/.test(q);
@@ -4906,30 +4928,40 @@ function buildSafeGameContext(userQuery = '') {
   if (wantsFiles) {
     ctx.discoveredFiles = (s.files || [])
       .filter(f => !f.hidden)
-      .map(f => ({ name: f.name, folder: f.folder, type: f.type, integrity: f.integrity || 'OK' }));
+      .slice(0, 20)
+      .map(f => ({
+        name: sanitizeUntrustedText(f.name, 80),
+        folder: sanitizeUntrustedText(f.folder, 40),
+        type: sanitizeUntrustedText(f.type, 24),
+        integrity: sanitizeUntrustedText(f.integrity || 'OK', 24)
+      }));
     ctx.readEmails = (s.emails || [])
       .filter(e => e.read)
-      .map(e => ({ from: e.from, subject: e.subject, hasAttachment: Boolean(e.attachment) }));
+      .slice(0, 12)
+      .map(e => ({
+        from: sanitizeUntrustedText(e.from, 80),
+        subject: sanitizeUntrustedText(e.subject, 100),
+        hasAttachment: Boolean(e.attachment)
+      }));
   }
 
   if (wantsNet) {
-    // Strictly ONLY already discovered nodes!
-    ctx.discoveredNetmapNodes = [...(s.netmap?.discoveredNodes || ['local', 'isp_gw'])];
-    ctx.inspectedNetmapNodes = [...(s.netmap?.inspectedNodes || [])];
+    ctx.discoveredNetmapNodes = (s.netmap?.discoveredNodes || ['local', 'isp_gw']).slice(0, 20).map(n => sanitizeUntrustedText(n, 40));
+    ctx.inspectedNetmapNodes = (s.netmap?.inspectedNodes || []).slice(0, 20).map(n => sanitizeUntrustedText(n, 40));
     ctx.netmapLinkedEvidence = Boolean(s.netmap?.linkedEvidence);
   }
 
   if (wantsHw) {
-    ctx.hardwareTiers = { ...s.hardware };
+    ctx.hardwareTiers = { ...(s.hardware || {}) };
   }
 
   if (wantsBills && Array.isArray(s.bills?.items)) {
-    ctx.bills = s.bills.items.map(b => ({
-      id: b.id,
-      label: b.label,
-      amount: b.amount,
-      penalty: b.penalty || 0,
-      dueDay: b.dueDay,
+    ctx.bills = s.bills.items.slice(0, 10).map(b => ({
+      id: sanitizeUntrustedText(b.id, 32),
+      label: sanitizeUntrustedText(b.label, 60),
+      amount: Number(b.amount || 0),
+      penalty: Number(b.penalty || 0),
+      dueDay: Number(b.dueDay || 1),
       paid: Boolean(b.paid)
     }));
   }
@@ -4937,25 +4969,23 @@ function buildSafeGameContext(userQuery = '') {
   if (wantsJob && s.career?.activeJobId) {
     const job = findJobById(s.career.activeJobId, s);
     if (job) {
-      // Never leak puzzle answers/correctCode/correctSeq!
       ctx.activeFreelanceJob = {
-        title: job.title,
-        category: job.category,
-        difficulty: job.difficulty,
-        reward: job.reward,
-        description: job.description
+        title: sanitizeUntrustedText(job.title, 80),
+        category: sanitizeUntrustedText(job.category, 40),
+        difficulty: sanitizeUntrustedText(job.difficulty, 24),
+        reward: Number(job.reward || 0),
+        description: sanitizeUntrustedText(job.description, 180)
       };
     }
   }
 
   if (wantsStory) {
-    // Strictly only already unlocked story flags!
     ctx.unlockedStoryKnowledge = {
       echoCodeDecoded: Boolean(s.storyVars?.echoCodeDecoded),
       nexusHintSeen: Boolean(s.storyVars?.nexusHintSeen),
       kuzgunUnlocked: Boolean(s.storyVars?.kuzgunUnlocked),
-      kuzgunPromise: s.storyVars?.kuzgunPromise || null,
-      m5Decision: s.missions?.flags?.m5Decision || null
+      kuzgunPromise: s.storyVars?.kuzgunPromise ? sanitizeUntrustedText(s.storyVars.kuzgunPromise, 40) : null,
+      m5Decision: s.missions?.flags?.m5Decision ? sanitizeUntrustedText(s.missions.flags.m5Decision, 40) : null
     };
   }
 
@@ -4964,82 +4994,72 @@ function buildSafeGameContext(userQuery = '') {
 
 // === src/applications/shazenAIApp.js ===
 const INTRO_MESSAGE = 'Merhaba. Ben SHAZEN AI. Sistemine başarıyla kuruldum. Bilgisayarını, görevlerini ve dijital çalışmalarını anlamana yardımcı olabilirim. Bir şeye ihtiyacın olduğunda buradayım.';
-const API_BASE = '/api/shazen-ai';
 const MAX_STORED_MESSAGES = 40;
 const MAX_HISTORY_SENT = 8;
-const SS_KEY = 'shazen_ai_byok_key';
-const SS_MODEL = 'shazen_ai_byok_model';
+const MAX_MESSAGE_CHARS = 1000;
 
 const QUICK_PROMPTS = [
-  'Şu anda ne yapmam gerekiyor?',
+  'Şu anda hangi görevdeyim?',
+  'İnternetim neden çalışmıyor?',
   'NETMAP nasıl kullanılır?',
-  'Bilgisayarımı nasıl yükseltebilirim?',
-  'Neden internete bağlanamıyorum?'
+  'Bilgisayarımı nasıl yükseltebilirim?'
 ];
+
+const ERROR_HINTS = {
+  AI_CONFIG_MISSING: 'Sunucuda GEMINI_API_KEY ortam değişkeni tanımlanmamış.',
+  AI_AUTH_FAILED: 'Backend API anahtarı geçersiz veya yetkisi yetersiz.',
+  AI_MODEL_NOT_FOUND: 'Sunucudaki Gemini model adı desteklenmiyor.',
+  AI_RATE_LIMITED: 'Çok sık istek gönderildi; birkaç saniye bekleyip tekrar dene.',
+  AI_QUOTA_EXCEEDED: 'Gemini API kullanım kotası doldu.',
+  AI_TIMEOUT: 'Yanıt süresi aşıldı; daha kısa bir soruyla tekrar dene.',
+  AI_NETWORK_ERROR: 'Backend veya Gemini ağına ulaşılamadı.',
+  AI_INVALID_RESPONSE: 'Sunucudan gelen yanıt ayrıştırılamadı veya boş döndü.',
+  AI_SERVICE_UNAVAILABLE: 'SHAZEN AI backend servisi şu anda yanıt vermiyor.',
+  AI_INVALID_REQUEST: 'Mesaj formatı geçersiz veya uzunluk sınırını aşıyor.'
+};
+
+function getApiBase() {
+  // Optional same-origin override for separate backend hosting (no secrets here!)
+  const custom = (typeof window !== 'undefined' && typeof window.SHAZEN_AI_API_BASE === 'string')
+    ? window.SHAZEN_AI_API_BASE.trim().replace(/\/+$/, '')
+    : '';
+  return `${custom}/api/ai`;
+}
 
 function nowStamp() {
   const t = store.get().time || { hour: 0, minute: 0 };
   return formatTime(t.hour, t.minute);
 }
 
-function getByokKey() {
-  try { return (sessionStorage.getItem(SS_KEY) || '').trim(); } catch { return ''; }
-}
-function setByokKey(val) {
-  try { if (val) sessionStorage.setItem(SS_KEY, val); else sessionStorage.removeItem(SS_KEY); } catch {}
-}
-function getByokModel() {
-  try { return (sessionStorage.getItem(SS_MODEL) || '').trim(); } catch { return ''; }
-}
-function setByokModel(val) {
-  try { if (val) sessionStorage.setItem(SS_MODEL, val); else sessionStorage.removeItem(SS_MODEL); } catch {}
-}
-
-function buildDirectSystemInstruction(hintLevel = 'light') {
-  const levelRule = hintLevel === 'detailed'
-    ? 'İpucu Seviyesi: AYRINTILI — Mevcut görev aşamasına uygun adım adım çözüm yolunu açıkla.'
-    : hintLevel === 'medium'
-      ? 'İpucu Seviyesi: ORTA — Hangi uygulamaya/dosyaya bakılması gerektiğini belirt; doğrudan nihai cevabı verme.'
-      : 'İpucu Seviyesi: HAFİF — Cevabı doğrudan söylemeden nazikçe yönlendir.';
-  return [
-    'Sen SHAZEN AI: SHAZEN HACKING SIMULATOR içindeki SHAZEN OS’un yazılı yapay zekâ asistanısın.',
-    'Kişilik: Zeki, sakin, profesyonel, arkadaşça, gerektiğinde hafif esprili.',
-    'Dil: Varsayılan Türkçe. Kullanıcı başka dilde yazarsa o dilde yanıt ver.',
-    levelRule,
-    'Hikâye koruması: Yalnızca OYUN_BAGLAMI içindeki keşfedilmiş bilgileri kullan. NEXUS/ECHO/Kuzgun sırlarını veya gelecekteki görevleri ifşa etme. Sen Kuzgun değilsin.',
-    'Yetki sınırı: Salt okunursun. Para, görev, dosya, itibar veya kayıt değiştiremezsin. Kısa ve net cevap ver.'
-  ].join('\n');
-}
-
-function pickBestModel(models = []) {
-  const valid = models.filter(m =>
-    Array.isArray(m.supportedGenerationMethods) &&
-    m.supportedGenerationMethods.includes('generateContent') &&
-    /^models\/gemini-/i.test(m.name || '')
-  );
-  const names = valid.map(m => m.name.replace(/^models\//, ''));
-  const preferred = [
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
-    'gemini-1.5-flash',
-    'gemini-2.5-pro',
-    'gemini-1.5-pro'
-  ];
-  for (const p of preferred) {
-    const found = names.find(n => n === p || n.startsWith(p));
-    if (found) return { selected: found, list: names };
-  }
-  return { selected: names[0] || '', list: names };
+/**
+ * Safely renders plain text with fenced code blocks, inline code, and bold spans.
+ * Always escapes HTML first to prevent XSS from model output.
+ */
+function formatSafeMessage(rawText) {
+  const text = String(rawText || '');
+  const parts = text.split(/(```[\s\S]*?```)/g);
+  return parts.map(part => {
+    if (part.startsWith('```') && part.endsWith('```')) {
+      const inner = part.slice(3, -3).replace(/^[a-zA-Z0-9_+-]+\n/, '');
+      return `<pre class="sai-code-block"><code>${esc(inner.trim())}</code></pre>`;
+    }
+    let safe = esc(part);
+    safe = safe.replace(/`([^`\n]+)`/g, '<code class="sai-inline-code">$1</code>');
+    safe = safe.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    return safe;
+  }).join('');
 }
 
 function createShazenAIApp() {
   let sending = false;
   let hintLevel = 'light'; // light | medium | detailed
-  let activeTab = 'chat'; // chat | api
-  let discoveredModels = [];
-  let testStatus = '';
-  let testingApi = false;
-  let backendStatus = { checked: false, ok: false, mode: 'none', model: null, message: 'Bağlantı kontrol ediliyor…' };
+  let draftText = '';
+  let backendStatus = {
+    checked: false,
+    ok: false,
+    code: null,
+    message: 'Backend bağlantısı kontrol ediliyor…'
+  };
 
   function ensureStore() {
     const s = store.get();
@@ -5055,6 +5075,9 @@ function createShazenAIApp() {
     if (!Array.isArray(s.shazenAI.conversations) || !s.shazenAI.conversations.length) {
       s.shazenAI.conversations = [{ id: 'chat_1', title: 'Ana Sohbet', messages: [] }];
       s.shazenAI.activeChatId = 'chat_1';
+    }
+    if (!s.shazenAI.usage || typeof s.shazenAI.usage !== 'object') {
+      s.shazenAI.usage = { requests: 0, approxTokens: 0 };
     }
     return s.shazenAI;
   }
@@ -5075,113 +5098,34 @@ function createShazenAIApp() {
   }
 
   async function checkBackendHealth(onUpdate) {
-    // 1. Prefer local backend proxy if available
     try {
-      const res = await fetch(`${API_BASE}/health`, { method: 'GET' });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ok) {
+      const res = await fetch(`${getApiBase()}/health`, { method: 'GET' });
+      const payload = await res.json().catch(() => null);
+      if (res.ok && payload?.success && payload?.data?.apiKeyConfigured) {
         backendStatus = {
           checked: true,
           ok: true,
-          mode: 'proxy',
-          model: data.model || null,
-          message: 'Backend proxy bağlantısı hazır.'
+          code: null,
+          message: 'SHAZEN AI backend bağlantısı hazır.'
         };
-        if (onUpdate) onUpdate();
-        return;
+      } else {
+        const code = payload?.error?.code || (res.status === 503 ? 'AI_CONFIG_MISSING' : 'AI_SERVICE_UNAVAILABLE');
+        backendStatus = {
+          checked: true,
+          ok: false,
+          code,
+          message: payload?.error?.message || ERROR_HINTS[code] || 'Backend servisi hazır değil.'
+        };
       }
     } catch {
-      // Backend proxy not running — check user's sessionStorage BYOK key
-    }
-
-    const byokKey = getByokKey();
-    const byokModel = getByokModel();
-    if (byokKey && byokModel) {
-      backendStatus = {
-        checked: true,
-        ok: true,
-        mode: 'byok',
-        model: byokModel,
-        message: 'Kullanıcı API anahtarı aktif (yalnızca bu oturumda).'
-      };
-    } else {
       backendStatus = {
         checked: true,
         ok: false,
-        mode: 'none',
-        model: null,
-        message: 'Backend yok ve oturum API anahtarı girilmemiş. "API Ayarları" sekmesinden kendi anahtarını girip test edebilirsin.'
+        code: 'AI_SERVICE_UNAVAILABLE',
+        message: 'Backend sunucusuna ulaşılamadı. SHAZEN AI yalnızca backend proxy (npm run server) üzerinden çalışır.'
       };
     }
     if (onUpdate) onUpdate();
-  }
-
-  async function discoverAndTestKey(apiKey, onUpdate) {
-    const clean = apiKey.trim();
-    if (!clean) {
-      testStatus = 'Lütfen geçerli bir API anahtarı gir.';
-      if (onUpdate) onUpdate();
-      return;
-    }
-    testingApi = true;
-    testStatus = 'Kullanılabilir Gemini modelleri taranıyor…';
-    if (onUpdate) onUpdate();
-
-    try {
-      // 1. Discover models
-      const listRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
-        method: 'GET',
-        headers: { 'x-goog-api-key': clean }
-      });
-      if (!listRes.ok) {
-        throw new Error(`Model listesi alınamadı (HTTP ${listRes.status}). Anahtarın geçerliliğini veya kısıtlamalarını kontrol et.`);
-      }
-      const listData = await listRes.json();
-      const picked = pickBestModel(listData.models || []);
-      discoveredModels = picked.list;
-      if (!picked.selected) {
-        throw new Error('Bu anahtar için generateContent destekli Gemini modeli bulunamadı.');
-      }
-
-      testStatus = `Model bulundu: ${picked.selected}. Test mesajı gönderiliyor…`;
-      if (onUpdate) onUpdate();
-
-      // 2. Send real test message
-      const testRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(picked.selected)}:generateContent`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': clean
-        },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: 'Merhaba, bağlantı testi. Sadece "SHAZEN AI bağlantısı başarılı." yaz.' }] }],
-          generationConfig: { maxOutputTokens: 60, temperature: 0.2 }
-        })
-      });
-      if (!testRes.ok) {
-        throw new Error(`Test mesajı başarısız (HTTP ${testRes.status}).`);
-      }
-      const testData = await testRes.json();
-      const reply = testData?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim() || '(Boş yanıt)';
-
-      // Save ONLY in sessionStorage (never in HTML/ZIP/save JSON!)
-      setByokKey(clean);
-      setByokModel(picked.selected);
-      backendStatus = {
-        checked: true,
-        ok: true,
-        mode: 'byok',
-        model: picked.selected,
-        message: 'Kullanıcı API anahtarı doğrulandı (yalnızca bu oturumda).'
-      };
-      testStatus = `✓ Başarılı! Model: ${picked.selected} — Yanıt: "${reply}"`;
-      audioManager.playNotify();
-    } catch (err) {
-      testStatus = `✕ Hata: ${err.message || 'Bağlantı kurulamadı.'}`;
-    } finally {
-      testingApi = false;
-      if (onUpdate) onUpdate();
-    }
   }
 
   return {
@@ -5192,8 +5136,6 @@ function createShazenAIApp() {
         const ai = ensureStore();
         const chat = getActiveChat();
         const usage = ai.usage || { requests: 0, approxTokens: 0 };
-        const savedKey = getByokKey();
-        const savedModel = getByokModel();
 
         container.innerHTML = `
           <div class="sai-root">
@@ -5202,12 +5144,8 @@ function createShazenAIApp() {
                 <div class="sai-orb">✦</div>
                 <div>
                   <strong>SHAZEN AI</strong>
-                  <span class="sai-status ${backendStatus.ok ? 'online' : 'offline'}">${backendStatus.ok ? (backendStatus.mode === 'byok' ? 'BYOK Aktif' : 'Çevrimiçi') : 'Bağlantı Yok'}</span>
+                  <span class="sai-status ${backendStatus.ok ? 'online' : 'offline'}">${backendStatus.ok ? 'Çevrimiçi' : 'Bağlantı Yok'}</span>
                 </div>
-              </div>
-              <div class="sai-tab-switch">
-                <button class="app-btn ${activeTab === 'chat' ? 'primary' : ''}" data-saitab="chat">💬 Sohbet</button>
-                <button class="app-btn ${activeTab === 'api' ? 'primary' : ''}" data-saitab="api">🔑 API</button>
               </div>
               <button class="app-btn primary sai-new-btn" id="sai-new-chat">+ Yeni Sohbet</button>
               <div class="sai-chat-list">
@@ -5221,83 +5159,62 @@ function createShazenAIApp() {
               <div class="sai-usage">
                 <div>İstek: <strong>${usage.requests}</strong></div>
                 <div>Tahmini Token: <strong>~${usage.approxTokens}</strong></div>
-                ${backendStatus.model ? `<div style="font-size:9px;color:#64748b;margin-top:2px;">${esc(backendStatus.model)}</div>` : ''}
               </div>
+              <button class="app-btn" id="sai-recheck" style="width:100%;">Bağlantıyı Yenile</button>
               <button class="app-btn danger" id="sai-clear-chat" style="width:100%;">Sohbeti Temizle</button>
             </aside>
 
             <section class="sai-main">
-              ${activeTab === 'api' ? `
-                <div class="sai-api-panel">
-                  <h3>🔑 Kendi Gemini API Anahtarını Bağla</h3>
-                  <p class="sai-api-note">
-                    Anahtarın <strong>asla</strong> oyun dosyalarına veya kayıt dosyasına yazılmaz; yalnızca bu tarayıcı sekmesi açıkken (<code>sessionStorage</code>) tutulur. Sekmeyi kapattığında silinir.
-                  </p>
-                  <label class="sai-api-label">Gemini API Anahtarı</label>
-                  <input id="sai-byok-input" type="password" class="sai-input" placeholder="API anahtarını buraya yapıştır…" value="${esc(savedKey)}" autocomplete="off" />
-                  <div class="toolbar-row" style="margin-top:8px;">
-                    <button id="sai-byok-test" class="sai-send-btn" style="padding:8px 14px;" ${testingApi ? 'disabled' : ''}>${testingApi ? 'Test Ediliyor…' : '🔍 Model Bul & Test Et'}</button>
-                    <button id="sai-byok-clear" class="app-btn danger">Anahtarı Sil</button>
-                  </div>
-                  ${testStatus ? `<div class="sai-test-box">${esc(testStatus)}</div>` : ''}
-                  ${discoveredModels.length ? `
-                    <div style="margin-top:10px;">
-                      <label class="sai-api-label">Aktif Model (Otomatik Seçilen / Değiştirilebilir)</label>
-                      <select id="sai-model-select" class="sai-input" style="width:100%;">
-                        ${discoveredModels.map(m => `<option value="${esc(m)}" ${m === savedModel ? 'selected' : ''}>${esc(m)}</option>`).join('')}
-                      </select>
-                    </div>
-                  ` : ''}
-                  <div class="sai-api-status">
-                    <div>Durum: <strong>${backendStatus.ok ? 'Bağlı' : 'Bağlı Değil'}</strong> (${esc(backendStatus.mode)})</div>
-                    <div>Model: <code>${esc(backendStatus.model || '-')}</code></div>
-                  </div>
+              ${!backendStatus.ok && backendStatus.checked ? `
+                <div class="sai-error-banner">
+                  <strong>⚠ Bağlantı Hatası${backendStatus.code ? ` (${esc(backendStatus.code)})` : ''}:</strong>
+                  ${esc(backendStatus.message)}
                 </div>
-              ` : `
-                ${!backendStatus.ok && backendStatus.checked ? `
-                  <div class="sai-error-banner">
-                    <strong>⚠ Gerçek Gemini Bağlantısı Kapalı:</strong> ${esc(backendStatus.message)}
-                    <button class="link-btn" id="sai-open-api" style="margin-left:8px;">API Ayarları →</button>
+              ` : ''}
+
+              <div class="sai-topbar">
+                <div class="sai-hint-group">
+                  <span>İpucu:</span>
+                  <button class="sai-hint-btn ${hintLevel === 'light' ? 'active' : ''}" data-hl="light">Hafif</button>
+                  <button class="sai-hint-btn ${hintLevel === 'medium' ? 'active' : ''}" data-hl="medium">Orta</button>
+                  <button class="sai-hint-btn ${hintLevel === 'detailed' ? 'active' : ''}" data-hl="detailed">Ayrıntılı</button>
+                </div>
+                <span class="sai-ro-badge" title="Oyun verilerini değiştiremez">Salt Okunur</span>
+              </div>
+
+              <div class="sai-feed" id="sai-feed">
+                ${chat.messages.length === 0 ? `
+                  <div class="sai-empty-state">
+                    <div class="sai-orb lg">✦</div>
+                    <strong>Yeni Sohbet Hazır</strong>
+                    <p>Görevlerin, ağ durumun, faturaların veya keşfettiğin dosyalar hakkında soru sorabilirsin.</p>
+                  </div>
+                ` : chat.messages.map(m => `
+                  <div class="sai-msg ${m.role === 'user' ? 'user' : (m.error ? 'error' : 'ai')}">
+                    <div class="sai-avatar">${m.role === 'user' ? 'S' : '✦'}</div>
+                    <div class="sai-bubble">
+                      ${m.error && m.errorCode ? `<div class="sai-error-code">${esc(m.errorCode)}</div>` : ''}
+                      <div class="sai-text">${m.role === 'assistant' && !m.error ? formatSafeMessage(m.text) : esc(m.text)}</div>
+                      <div class="sai-time">${esc(m.time || '')}</div>
+                    </div>
+                  </div>
+                `).join('')}
+                ${sending ? `
+                  <div class="sai-msg ai">
+                    <div class="sai-avatar">✦</div>
+                    <div class="sai-bubble sai-typing"><span></span><span></span><span></span></div>
                   </div>
                 ` : ''}
+              </div>
 
-                <div class="sai-topbar">
-                  <div class="sai-hint-group">
-                    <span>İpucu:</span>
-                    <button class="sai-hint-btn ${hintLevel === 'light' ? 'active' : ''}" data-hl="light">Hafif</button>
-                    <button class="sai-hint-btn ${hintLevel === 'medium' ? 'active' : ''}" data-hl="medium">Orta</button>
-                    <button class="sai-hint-btn ${hintLevel === 'detailed' ? 'active' : ''}" data-hl="detailed">Ayrıntılı</button>
-                  </div>
-                  <span class="sai-ro-badge" title="Oyun verilerini değiştiremez">Salt Okunur</span>
-                </div>
+              <div class="sai-chips">
+                ${QUICK_PROMPTS.map(p => `<button class="sai-chip" data-qp="${esc(p)}" ${sending ? 'disabled' : ''}>${esc(p)}</button>`).join('')}
+              </div>
 
-                <div class="sai-feed" id="sai-feed">
-                  ${chat.messages.map(m => `
-                    <div class="sai-msg ${m.role === 'user' ? 'user' : (m.error ? 'error' : 'ai')}">
-                      <div class="sai-avatar">${m.role === 'user' ? 'S' : '✦'}</div>
-                      <div class="sai-bubble">
-                        <div class="sai-text">${esc(m.text)}</div>
-                        <div class="sai-time">${esc(m.time || '')}</div>
-                      </div>
-                    </div>
-                  `).join('')}
-                  ${sending ? `
-                    <div class="sai-msg ai">
-                      <div class="sai-avatar">✦</div>
-                      <div class="sai-bubble sai-typing"><span></span><span></span><span></span></div>
-                    </div>
-                  ` : ''}
-                </div>
-
-                <div class="sai-chips">
-                  ${QUICK_PROMPTS.map(p => `<button class="sai-chip" data-qp="${esc(p)}">${esc(p)}</button>`).join('')}
-                </div>
-
-                <div class="sai-composer">
-                  <input id="sai-input" class="sai-input" maxlength="1000" placeholder="SHAZEN AI’a bir soru sor…" ${sending ? 'disabled' : ''} />
-                  <button id="sai-send" class="sai-send-btn" ${sending ? 'disabled' : ''}>Gönder</button>
-                </div>
-              `}
+              <div class="sai-composer">
+                <textarea id="sai-input" class="sai-input sai-textarea" rows="1" maxlength="${MAX_MESSAGE_CHARS}" placeholder="SHAZEN AI’a bir soru sor… (Enter gönder, Shift+Enter alt satır)" ${sending ? 'disabled' : ''}>${esc(draftText)}</textarea>
+                <button id="sai-send" class="sai-send-btn" ${sending ? 'disabled' : ''}>${sending ? '…' : 'Gönder'}</button>
+              </div>
             </section>
           </div>
         `;
@@ -5305,124 +5222,139 @@ function createShazenAIApp() {
         const feed = container.querySelector('#sai-feed');
         if (feed) feed.scrollTop = feed.scrollHeight;
 
-        container.querySelectorAll('[data-saitab]').forEach(btn => {
-          btn.addEventListener('click', () => { activeTab = btn.dataset.saitab; render(); });
+        const inputEl = container.querySelector('#sai-input');
+        inputEl?.addEventListener('input', () => {
+          draftText = inputEl.value;
+          inputEl.style.height = 'auto';
+          inputEl.style.height = Math.min(inputEl.scrollHeight, 108) + 'px';
         });
-        container.querySelector('#sai-open-api')?.addEventListener('click', () => { activeTab = 'api'; render(); });
-        container.querySelector('#sai-byok-test')?.addEventListener('click', () => {
-          const val = container.querySelector('#sai-byok-input')?.value || '';
-          discoverAndTestKey(val, render);
-        });
-        container.querySelector('#sai-byok-clear')?.addEventListener('click', () => {
-          setByokKey('');
-          setByokModel('');
-          discoveredModels = [];
-          testStatus = 'Anahtar oturumdan silindi.';
-          checkBackendHealth(render);
-        });
-        container.querySelector('#sai-model-select')?.addEventListener('change', (e) => {
-          setByokModel(e.target.value);
-          backendStatus.model = e.target.value;
+
+        container.querySelector('#sai-recheck')?.addEventListener('click', () => {
+          audioManager.playClick();
+          backendStatus = { checked: false, ok: false, code: null, message: 'Kontrol ediliyor…' };
           render();
+          checkBackendHealth(render);
         });
 
         container.querySelector('#sai-new-chat')?.addEventListener('click', () => {
+          if (sending) return;
           audioManager.playClick();
           const nid = 'chat_' + Date.now();
           ai.conversations.unshift({ id: nid, title: `Sohbet ${ai.conversations.length + 1}`, messages: [] });
           if (ai.conversations.length > 10) ai.conversations.pop();
           ai.activeChatId = nid;
-          activeTab = 'chat';
+          draftText = '';
           eventBus.emit('save:request');
           render();
         });
+
         container.querySelector('#sai-clear-chat')?.addEventListener('click', () => {
+          if (sending) return;
           audioManager.playClick();
           chat.messages = [];
           eventBus.emit('save:request');
           render();
         });
+
         container.querySelectorAll('[data-chat]').forEach(btn => {
           btn.addEventListener('click', () => {
+            if (sending) return;
             audioManager.playClick();
             ai.activeChatId = btn.dataset.chat;
-            activeTab = 'chat';
+            draftText = '';
             eventBus.emit('save:request');
             render();
           });
         });
+
         container.querySelectorAll('[data-hl]').forEach(btn => {
           btn.addEventListener('click', () => { hintLevel = btn.dataset.hl; render(); });
         });
-        container.querySelectorAll('[data-qp]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const inp = container.querySelector('#sai-input');
-            if (inp) { inp.value = btn.dataset.qp; sendMessage(btn.dataset.qp); }
-          });
-        });
 
         const sendMessage = async (rawText) => {
+          if (sending) return;
           const text = String(rawText ?? container.querySelector('#sai-input')?.value ?? '').trim();
-          if (!text || sending) return;
+          if (!text) return;
+
+          if (text.length > MAX_MESSAGE_CHARS) {
+            chat.messages.push({
+              role: 'assistant',
+              error: true,
+              errorCode: 'AI_INVALID_REQUEST',
+              text: `Mesaj en fazla ${MAX_MESSAGE_CHARS} karakter olabilir.`,
+              time: nowStamp()
+            });
+            render();
+            return;
+          }
+
           sending = true;
-          chat.messages.push({ role: 'user', text: text.slice(0, 1000), time: nowStamp() });
-          if (chat.messages.length > MAX_STORED_MESSAGES) chat.messages = chat.messages.slice(-MAX_STORED_MESSAGES);
+          const savedDraft = text;
+          draftText = '';
+          chat.messages.push({ role: 'user', text, time: nowStamp() });
+          if (chat.messages.length > MAX_STORED_MESSAGES) {
+            chat.messages = chat.messages.slice(-MAX_STORED_MESSAGES);
+          }
           render();
 
-          const safeContext = buildSafeGameContext(text);
-          const historyPayload = chat.messages
+          const gameContext = buildSafeGameContext(text);
+          const conversationHistory = chat.messages
             .slice(-MAX_HISTORY_SENT - 1, -1)
             .filter(m => !m.error)
             .map(m => ({ role: m.role, text: m.text }));
 
           try {
-            // Mode A: Local Backend Proxy (preferred when running npm run server)
-            if (backendStatus.mode === 'proxy') {
-              const res = await fetch(`${API_BASE}/chat`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: text, hintLevel, history: historyPayload, context: safeContext })
-              });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok || !data.ok || !data.reply) {
-                throw new Error(data.message || `API hatası (HTTP ${res.status}).`);
-              }
-              chat.messages.push({ role: 'assistant', text: data.reply, time: nowStamp() });
-              ai.usage.requests = (ai.usage.requests || 0) + 1;
-              ai.usage.approxTokens = (ai.usage.approxTokens || 0) + (data.usage?.totalTokens || Math.round((text.length + data.reply.length) / 4));
-            } else if (getByokKey() && getByokModel()) {
-              // Mode B: User-entered sessionStorage BYOK key (never hardcoded)
-              const byokKey = getByokKey();
-              const model = getByokModel();
-              const contents = [];
-              for (const h of historyPayload) {
-                contents.push({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }] });
-              }
-              contents.push({
-                role: 'user',
-                parts: [{ text: `OYUN_BAGLAMI:\n${JSON.stringify(safeContext)}\n\nOYUNCU_MESAJI:\n${text}` }]
-              });
-              const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'x-goog-api-key': byokKey },
-                body: JSON.stringify({
-                  system_instruction: { parts: [{ text: buildDirectSystemInstruction(hintLevel) }] },
-                  contents,
-                  generationConfig: { temperature: 0.65, maxOutputTokens: 512 }
-                })
-              });
-              if (!res.ok) throw new Error(`Gemini API hatası (HTTP ${res.status}). API sekmesinden anahtarını kontrol et.`);
-              const data = await res.json();
-              const reply = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
-              if (!reply) throw new Error('Gemini API boş yanıt döndürdü.');
-              chat.messages.push({ role: 'assistant', text: reply, time: nowStamp() });
-              ai.usage.requests = (ai.usage.requests || 0) + 1;
-              ai.usage.approxTokens = (ai.usage.approxTokens || 0) + (data?.usageMetadata?.totalTokenCount || Math.round((text.length + reply.length) / 4));
-            } else {
-              throw new Error('Aktif bir API bağlantısı yok. Sol üstteki "API" sekmesinden kendi Gemini API anahtarını girip "Model Bul & Test Et" butonuna bas.');
+            const res = await fetch(`${getApiBase()}/chat`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                message: text,
+                conversationId: chat.id,
+                hintLevel,
+                conversationHistory,
+                gameContext
+              })
+            });
+
+            let payload = null;
+            try {
+              payload = await res.json();
+            } catch {
+              throw { code: 'AI_INVALID_RESPONSE', message: ERROR_HINTS.AI_INVALID_RESPONSE };
             }
+
+            if (!res.ok || !payload?.success || !payload?.data?.message) {
+              const code = payload?.error?.code || (res.status === 503 ? 'AI_SERVICE_UNAVAILABLE' : 'AI_INVALID_RESPONSE');
+              const msg = payload?.error?.message || ERROR_HINTS[code] || 'SHAZEN AI yanıt üretemedi.';
+              throw { code, message: msg };
+            }
+
+            const reply = String(payload.data.message).trim();
+            if (!reply) {
+              throw { code: 'AI_INVALID_RESPONSE', message: ERROR_HINTS.AI_INVALID_RESPONSE };
+            }
+
+            chat.messages.push({ role: 'assistant', text: reply, time: nowStamp() });
+            ai.usage.requests = (ai.usage.requests || 0) + 1;
+            const totalTok = payload.data.usage?.totalTokens || Math.round((text.length + reply.length) / 4);
+            ai.usage.approxTokens = (ai.usage.approxTokens || 0) + totalTok;
+            backendStatus = { checked: true, ok: true, code: null, message: 'SHAZEN AI backend bağlantısı hazır.' };
+            audioManager.playNotify();
           } catch (err) {
-            chat.messages.push({ role: 'assistant', error: true, text: err.message || 'Bağlantı kurulamadı.', time: nowStamp() });
+            const isStructured = err && typeof err === 'object' && err.code;
+            const code = isStructured ? err.code : 'AI_SERVICE_UNAVAILABLE';
+            const msg = isStructured
+              ? err.message
+              : 'Backend sunucusuna ulaşılamadı. Mesajın korundu; bağlantı sağlandığında tekrar gönderebilirsin.';
+            // Preserve user's draft text on failure so it is never lost
+            draftText = savedDraft;
+            chat.messages.push({
+              role: 'assistant',
+              error: true,
+              errorCode: code,
+              text: msg,
+              time: nowStamp()
+            });
           } finally {
             sending = false;
             eventBus.emit('save:request');
@@ -5430,9 +5362,15 @@ function createShazenAIApp() {
           }
         };
 
+        container.querySelectorAll('[data-qp]').forEach(btn => {
+          btn.addEventListener('click', () => sendMessage(btn.dataset.qp));
+        });
         container.querySelector('#sai-send')?.addEventListener('click', () => sendMessage());
-        container.querySelector('#sai-input')?.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') sendMessage();
+        inputEl?.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+          }
         });
       };
 
