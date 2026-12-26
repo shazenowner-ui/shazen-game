@@ -5300,7 +5300,7 @@ function createShazenAIApp() {
           const gameContext = buildSafeGameContext(text);
           const conversationHistory = chat.messages
             .slice(-MAX_HISTORY_SENT - 1, -1)
-            .filter(m => !m.error)
+            .filter(m => !m.error && !m.isIntro)
             .map(m => ({ role: m.role, text: m.text }));
 
           try {
