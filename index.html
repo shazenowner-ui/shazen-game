@@ -5098,18 +5098,42 @@ function createShazenAIApp() {
   }
 
   async function checkBackendHealth(onUpdate) {
+    const url = `${getApiBase()}/health`;
+    if (typeof window !== 'undefined' && window.location?.protocol === 'file:' && !window.SHAZEN_AI_API_BASE) {
+      backendStatus = {
+        checked: true,
+        ok: false,
+        code: 'AI_SERVICE_UNAVAILABLE',
+        message: `Yerel dosya (file://) üzerinden backend çalışmaz. Oyunu Vite/HTTP üzerinden açıp "npm run server" çalıştırın veya window.SHAZEN_AI_API_BASE tanımlayın.`
+      };
+      if (onUpdate) onUpdate();
+      return;
+    }
+
     try {
-      const res = await fetch(`${getApiBase()}/health`, { method: 'GET' });
-      const payload = await res.json().catch(() => null);
-      if (res.ok && payload?.success && payload?.data?.apiKeyConfigured) {
+      const res = await fetch(url, { method: 'GET' });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      const payload = ct.includes('application/json') ? await res.json().catch(() => null) : null;
+
+      if (res.ok && payload?.success && payload?.data?.apiKeyConfigured && payload?.data?.geminiReachable !== false) {
         backendStatus = {
           checked: true,
           ok: true,
           code: null,
-          message: 'SHAZEN AI backend bağlantısı hazır.'
+          message: 'SHAZEN AI backend ve Gemini bağlantısı hazır.'
+        };
+      } else if (res.status === 404 || !ct.includes('application/json')) {
+        const code = 'AI_ENDPOINT_NOT_FOUND';
+        console.warn('[SHAZEN AI]', { url, status: res.status, code, contentType: ct });
+        backendStatus = {
+          checked: true,
+          ok: false,
+          code,
+          message: `Backend endpoint bulunamadı (${url} → HTTP ${res.status}). Statik hosting (GitHub Pages/Canvas) Node.js backend çalıştırmaz; server/geminiProxy.js ayrı bir sunucuda çalıştırılıp window.SHAZEN_AI_API_BASE ile bağlanmalıdır.`
         };
       } else {
         const code = payload?.error?.code || (res.status === 503 ? 'AI_CONFIG_MISSING' : 'AI_SERVICE_UNAVAILABLE');
+        console.warn('[SHAZEN AI]', { url, status: res.status, code });
         backendStatus = {
           checked: true,
           ok: false,
@@ -5117,12 +5141,13 @@ function createShazenAIApp() {
           message: payload?.error?.message || ERROR_HINTS[code] || 'Backend servisi hazır değil.'
         };
       }
-    } catch {
+    } catch (err) {
+      console.warn('[SHAZEN AI]', { url, status: 0, code: 'AI_SERVICE_UNAVAILABLE', error: err?.message || 'network' });
       backendStatus = {
         checked: true,
         ok: false,
         code: 'AI_SERVICE_UNAVAILABLE',
-        message: 'Backend sunucusuna ulaşılamadı. SHAZEN AI yalnızca backend proxy (npm run server) üzerinden çalışır.'
+        message: `Backend sunucusuna ulaşılamadı (${url}). Yerelde "npm run server" komutunun çalıştığından veya CORS/HTTPS ayarlarının doğru olduğundan emin olun.`
       };
     }
     if (onUpdate) onUpdate();
@@ -5316,6 +5341,15 @@ function createShazenAIApp() {
               })
             });
 
+            const ct = (res.headers.get('content-type') || '').toLowerCase();
+            if (res.status === 404 || !ct.includes('application/json')) {
+              console.warn('[SHAZEN AI]', { url: `${getApiBase()}/chat`, status: res.status, code: 'AI_ENDPOINT_NOT_FOUND', contentType: ct });
+              throw {
+                code: 'AI_ENDPOINT_NOT_FOUND',
+                message: `Backend endpoint bulunamadı (${getApiBase()}/chat → HTTP ${res.status}). Statik hosting Node.js backend çalıştırmaz; server/geminiProxy.js ayrı bir sunucuda çalışmalıdır.`
+              };
+            }
+
             let payload = null;
             try {
               payload = await res.json();
@@ -5326,6 +5360,7 @@ function createShazenAIApp() {
             if (!res.ok || !payload?.success || !payload?.data?.message) {
               const code = payload?.error?.code || (res.status === 503 ? 'AI_SERVICE_UNAVAILABLE' : 'AI_INVALID_RESPONSE');
               const msg = payload?.error?.message || ERROR_HINTS[code] || 'SHAZEN AI yanıt üretemedi.';
+              console.warn('[SHAZEN AI]', { url: `${getApiBase()}/chat`, status: res.status, code });
               throw { code, message: msg };
             }
 
